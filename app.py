@@ -36,8 +36,9 @@ from contextlib import contextmanager  # Decorador para criar gerenciador de con
 from functools import wraps            # Decorador para manter metadados da funcao original
 from datetime import datetime, timedelta, timezone  # Manipulacao de datas e fusos
 from flask import (Flask, render_template, request, jsonify,
-                   session, redirect, url_for)       # Framework web
+                   session, redirect, url_for, abort)       # Framework web
 import psutil       # Leitura de hardware: CPU, RAM, Disco, Rede
+import ipaddress   # Validacao de IPs (seguranca: evita injecao de comando)
 
 # =============================================================================
 # CONFIGURACAO — Tudo via ambiente (.env) com fallback seguro
@@ -48,6 +49,23 @@ app = Flask(__name__)
 # SECRET_KEY: usada pelo Flask para assinar os cookies de sessao.
 # Se nao definir no .env, gera uma aleatoria a cada restart (invalida sessoes antigas).
 app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
+
+# Configuracoes de seguranca da sessao:
+# - HTTPOnly: impede acesso ao cookie via JavaScript (mitiga XSS)
+# - SameSite=Lax: evita CSRF em requisicoes cross-site
+# - Secure: so envia o cookie por HTTPS (desabilitado para dev local)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE='Lax',
+    SESSION_COOKIE_SECURE=False,  # True em producao com HTTPS
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=8),  # Sessao expira apos 8h
+)
+
+# Controle de rate limiting para login (prevencao de brute-force).
+# Dicionario { IP: [timestamp1, timestamp2, ...] }
+_login_attempts = {}
+LOGIN_RATE_LIMIT = 5       # Maximo de tentativas
+LOGIN_RATE_WINDOW = 300    # Janela de 5 minutos (segundos)
 
 # Credenciais do admin. A senha NUNCA e armazenada em texto puro — apenas o hash SHA-256.
 # Padrao: usuario=admin, senha=admin (MUDE em producao via .env)
@@ -207,30 +225,67 @@ CHECK_TYPES = {
 # FUNCOES DE VERIFICACAO — Cada tipo tem sua propria logica
 # =============================================================================
 
+def sanitize_target(target, check_type):
+    """
+    Valida e sanitiza o alvo conforme o tipo de verificacao.
+    Previne injecao de comando e outros ataques.
+
+    - ping: aceita IP ou hostname (apenas caracteres seguros)
+    - http: aceita URL com http/https (valida formato)
+    - port: aceita IP ou hostname
+    - dns:  aceita dominio ou IP
+
+    Retorna o target sanitizado ou lanca ValueError.
+    """
+    # Remove espacos extras e caracteres de controle
+    target = target.strip()
+
+    if not target:
+        raise ValueError("Target vazio")
+
+    if check_type == 'ping':
+        # Tenta interpretar como IP primeiro
+        try:
+            ipaddress.ip_address(target)
+            return target
+        except ValueError:
+            pass
+        # Se nao for IP, valida como hostname (apenas letras, numeros, hifen, ponto)
+        if re.match(r'^[a-zA-Z0-9.-]+$', target):
+            return target
+        raise ValueError("Target invalido para ping")
+
+    # Para os demais tipos, o proprio protocolo ja valida (URL malformada falha,
+    # DNS invalido falha, conexao TCP falha). Mas bloqueamos caracteres perigosos.
+    if re.search(r'[;&|`$(){}<>]', target):
+        raise ValueError("Caracteres proibidos no target")
+
+    return target
+
+
 def check_ping(target):
     """
     Verifica disponibilidade via ICMP Ping.
-    Usa o comando 'ping' do sistema operacional.
+    Usa o comando 'ping' do sistema.
+    NOTA: usa shell=False + lista de argumentos para PREVENIR injecao de comando.
     Retorna: (status, response_time_ms, error)
-      - status: 'online' | 'offline' | 'error'
-      - response_time_ms: latencia em ms (ou None se offline)
-      - error: mensagem de erro (ou None se online)
     """
     sistema = platform.system().lower()
-    param = '-n' if sistema == 'windows' else '-c'
-    # Ex: 'ping -n 1 8.8.8.8' (Windows) ou 'ping -c 1 8.8.8.8' (Linux)
-    cmd = f'ping {param} 1 {target}'
+    # Usando lista de argumentos (shell=False) — seguro contra injecao
+    cmd = ['ping']
+    if sistema == 'windows':
+        cmd.extend(['-n', '1'])
+    else:
+        cmd.extend(['-c', '1'])
+    cmd.append(target)
 
     start = time.time()
     try:
-        # Executa o ping via shell com timeout de 10s
-        result = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=10)
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
         elapsed = int((time.time() - start) * 1000)
 
         if result.returncode == 0:
-            # Extrai a latencia do output (formato varia por idioma/SO)
             if sistema == 'windows':
-                # PT-BR: "tempo=42ms" | EN: "time=42ms"
                 m = re.search(r'tempo[=<]\s*(\d+)\s*ms', result.stdout)
             else:
                 m = re.search(r'time[=<]\s*(\d+)\s*ms', result.stdout)
@@ -242,7 +297,7 @@ def check_ping(target):
     except subprocess.TimeoutExpired:
         return 'offline', None, 'Timeout'
     except Exception as e:
-        return 'error', None, str(e)
+        return 'error', None, 'Falha na verificacao'
 
 
 def check_http(target):
@@ -273,7 +328,8 @@ def check_http(target):
 
     except Exception as e:
         elapsed = int((time.time() - start) * 1000)
-        return 'offline', elapsed, str(e)
+        # Retorna mensagem generica para nao vazar detalhes internos
+        return 'offline', elapsed, 'Falha na requisicao HTTP'
 
 
 def check_port(target, port):
@@ -296,7 +352,7 @@ def check_port(target, port):
         return 'offline', elapsed, f'Port {port} closed/refused'
 
     except Exception as e:
-        return 'offline', None, str(e)
+        return 'offline', None, 'Falha na conexao TCP'
 
 
 def check_dns(target):
@@ -312,7 +368,7 @@ def check_dns(target):
         elapsed = int((time.time() - start) * 1000)
         return 'online', elapsed, None
     except Exception as e:
-        return 'offline', None, str(e)
+        return 'offline', None, 'Falha na resolucao DNS'
 
 
 # Dicionario que mapeia tipo de check -> funcao correspondente
@@ -512,8 +568,30 @@ def login():
     """
     error = None
     if request.method == 'POST':
+        # --- Rate limiting: protecao contra brute-force ---
+        client_ip = request.remote_addr or 'unknown'
+        now_ts = time.time()
+        # Limpa tentativas antigas fora da janela
+        if client_ip in _login_attempts:
+            _login_attempts[client_ip] = [
+                t for t in _login_attempts[client_ip]
+                if now_ts - t < LOGIN_RATE_WINDOW
+            ]
+        else:
+            _login_attempts[client_ip] = []
+
+        # Se excedeu o limite, bloqueia
+        if len(_login_attempts.get(client_ip, [])) >= LOGIN_RATE_LIMIT:
+            return render_template(
+                'login.html',
+                error='Muitas tentativas. Aguarde 5 minutos.'
+            ), 429
+
         username = request.form.get('username', '')
         password = request.form.get('password', '')
+
+        # Registra a tentativa (antes de validar para contar todas)
+        _login_attempts[client_ip].append(now_ts)
 
         # Compara o hash da senha digitada com o hash armazenado
         if username == ADMIN_USER and \
@@ -532,6 +610,31 @@ def logout():
     """Remove a sessao e redireciona para o login."""
     session.clear()
     return redirect(url_for('login'))
+
+
+@app.after_request
+def add_security_headers(response):
+    """
+    Adiciona headers de seguranca em TODAS as respostas HTTP.
+    - X-Content-Type-Options: evita MIME sniffing (browser interpretar arquivo como outro tipo)
+    - X-Frame-Options: evita clickjacking (nao permite iframe de outros dominios)
+    - Content-Security-Policy: restringe fontes de conteudo (mitiga XSS)
+    - Referrer-Policy: controla informacao enviada no header Referer
+    - Permissions-Policy: restringe APIs do navegador (geolocation, camera, etc.)
+    """
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['Content-Security-Policy'] = (
+        "default-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "script-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: https:; "
+        "font-src 'self'; "
+        "connect-src 'self'"
+    )
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    response.headers['Permissions-Policy'] = 'geolocation=(), camera=(), microphone=()'
+    return response
 
 
 @app.route('/')
@@ -583,6 +686,12 @@ def api_add_monitor():
     if check_type == 'port' and not port:
         return jsonify({"error": "Porta e obrigatoria para TCP Port"}), 400
 
+    # Sanitiza o target para prevenir injecao de comando
+    try:
+        target = sanitize_target(target, check_type)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
     created = datetime.now(timezone.utc).isoformat()
     with get_db() as conn:
         cur = conn.execute(
@@ -623,6 +732,12 @@ def api_update_monitor(mid):
         return jsonify({"error": "Tipo invalido"}), 400
     if check_type == 'port' and not port:
         return jsonify({"error": "Porta e obrigatoria para TCP Port"}), 400
+
+    # Sanitiza o target para prevenir injecao de comando
+    try:
+        target = sanitize_target(target, check_type)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
 
     with get_db() as conn:
         if enabled is not None:
