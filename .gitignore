@@ -12,6 +12,7 @@
 
 monitor.db
 memoria.db
+escanear_memoria.py
 __pycache__/
 *.pyc
 .env
