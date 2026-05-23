@@ -1,0 +1,1717 @@
+{# --------------------------------------------------------------------------
+   MONITO — Dashboard
+   ===================
+   Template Jinja2 renderizado pelo Flask.
+   Contem todo o CSS, HTML e JavaScript em um unico arquivo (single-page app).
+
+   MIT License — Copyright (c) 2026 Otavio Tomaseli (otaviotomaseli)
+   https://github.com/otaviotomaseli
+   -------------------------------------------------------------------------- #}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    {# viewport: essencial para responsividade em dispositivos moveis #}
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monito — Dashboard</title>
+    <style>
+        {# ===================================================================
+           DESIGN SYSTEM — Variaveis CSS para consistencia visual
+           =================================================================== #}
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            /* Cores base — fundo escuro profissional (estilo GitHub Dark) */
+            --bg: #0b0e14;
+            --bg-card: #141820;
+            --bg-card-hover: #191e28;
+            --bg-elevated: #1a1f2b;
+            --border: #262b38;
+            --border-light: #1e2330;
+
+            /* Cores de texto — hierarquia visual clara */
+            --text: #d4d8e2;
+            --text-muted: #6a7087;
+            --text-dim: #434960;
+            --text-strong: #edf0f7;
+
+            /* Cores de acao — cada uma tem versao com transparencia e glow */
+            --primary: #5b7cfa;         /* Azul: acoes principais, botoes */
+            --primary-dim: rgba(91,124,250,0.12);
+            --primary-glow: rgba(91,124,250,0.25);
+
+            --success: #3dd68c;         /* Verde: online, saudavel */
+            --success-dim: rgba(61,214,140,0.12);
+            --success-glow: rgba(61,214,140,0.2);
+
+            --warning: #f5a623;         /* Amarelo: degradado, atencao */
+            --warning-dim: rgba(245,166,35,0.12);
+
+            --danger: #ff5c5c;          /* Vermelho: offline, erro */
+            --danger-dim: rgba(255,92,92,0.12);
+
+            /* Bordas arredondadas — padronizadas */
+            --radius: 10px;
+            --radius-sm: 6px;
+            --radius-lg: 14px;
+
+            /* Sombras — elevacao para cards e modais */
+            --shadow: 0 2px 8px rgba(0,0,0,0.25);
+            --shadow-lg: 0 8px 32px rgba(0,0,0,0.35);
+
+            /* Fontes — monospace para dados tecnicos, sans-serif para o resto */
+            --mono: 'SF Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
+            --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, sans-serif;
+
+            /* Curva de transicao padrao para hover/focus */
+            --transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        {# ===================================================================
+           KEYFRAMES — Animacoes CSS
+           =================================================================== #}
+
+        /* fadeSlideUp: cards entram surgindo de baixo com opacidade */
+        @keyframes fadeSlideUp {
+            from { opacity: 0; transform: translateY(12px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        /* pulseDot: pulsacao suave nos status dots (online/offline) */
+        @keyframes pulseDot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50%      { opacity: 0.6; transform: scale(1.35); }
+        }
+
+        /* pulseGlow: brilho pulsante no logotipo */
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 6px var(--primary-glow); }
+            50%      { box-shadow: 0 0 18px var(--primary-glow); }
+        }
+
+        /* shimmer: efeito de brilho deslizante (skeleton loading) */
+        @keyframes shimmer {
+            0%   { background-position: -200px 0; }
+            100% { background-position: calc(200px + 100%) 0; }
+        }
+
+        /* updateFlash: flash sutil quando um card atualiza os dados */
+        @keyframes updateFlash {
+            0%   { background-color: rgba(91,124,250,0.08); }
+            100% { background-color: transparent; }
+        }
+
+        /* Classes auxiliares de animacao (aplicadas via JS) */
+        .anim-enter  { animation: fadeSlideUp 0.4s ease-out both; }
+        .anim-flash  { animation: updateFlash 0.6s ease-out; }
+
+        {# ===================================================================
+           SKELETON LOADING — Placeholder enquanto os dados carregam
+           =================================================================== #}
+        .skeleton {
+            background: var(--bg-card);
+            border: 1px solid var(--border-light);
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+        }
+        .skeleton-bar {
+            height: 3px; background: var(--border);
+        }
+        .skeleton-body { padding: 16px 18px 14px; }
+        .skeleton-line {
+            height: 12px;
+            border-radius: 4px;
+            /* Gradiente que se move (shimmer) para simular carregamento */
+            background: linear-gradient(90deg, var(--border-light) 25%, var(--border) 50%, var(--border-light) 75%);
+            background-size: 200px 100%;
+            animation: shimmer 1.5s infinite linear;
+            margin-bottom: 10px;
+        }
+        .skeleton-line.short { width: 60%; }
+        .skeleton-line.med { width: 80%; }
+        .skeleton-line:last-child { margin-bottom: 0; }
+        .skeleton-row {
+            display: flex; gap: 12px; align-items: center;
+            margin-bottom: 12px;
+        }
+        .skeleton-pill {
+            width: 70px; height: 24px;
+            border-radius: 20px;
+            background: var(--border-light);
+        }
+        .skeleton-spark {
+            width: 90px; height: 22px;
+            border-radius: 3px;
+            background: var(--border-light);
+            margin-left: auto;
+        }
+        .skeleton-footer {
+            display: flex; justify-content: space-between; align-items: center;
+            padding-top: 12px; border-top: 1px solid var(--border-light);
+        }
+        .skeleton-blocks {
+            display: flex; gap: 2px;
+        }
+        .skeleton-blocks span {
+            width: 5px; height: 12px;
+            border-radius: 1px;
+            background: var(--border-light);
+        }
+
+        {# Logotipo com glow pulsante #}
+        .brand-mark {
+            animation: pulseGlow 3s ease-in-out infinite;
+        }
+
+        html { font-size: 15px; }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--sans);
+            height: 100vh;              /* Viewport inteira */
+            display: flex;
+            flex-direction: column;     /* Topbar + Main + Footer */
+            overflow: hidden;           /* Scroll apenas no .main */
+            -webkit-font-smoothing: antialiased;
+        }
+
+        {# Scrollbar customizada (sutil, sem poluir) #}
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #363c4e; }
+
+        {# ===================================================================
+           TOPBAR — Barra superior com logo, filtros e usuario
+           =================================================================== #}
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 28px;
+            height: 56px;
+            border-bottom: 1px solid var(--border-light);
+            background: var(--bg-card);
+            flex-shrink: 0;              /* Nao encolhe */
+        }
+        .topbar-left { display: flex; align-items: center; gap: 32px; }
+
+        .brand {
+            font-size: 1.15em;
+            font-weight: 700;
+            color: var(--text-strong);
+            letter-spacing: -0.3px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .brand-mark {
+            width: 24px; height: 24px;
+            background: linear-gradient(135deg, var(--primary), #8b5cf6);
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7em;
+            font-weight: 800;
+            color: #fff;
+        }
+        .brand span { color: var(--primary); }
+
+        {# Abas de filtro (Todos / Online / Degradados / Offline) #}
+        .nav-tabs {
+            display: flex;
+            gap: 2px;
+            background: var(--bg);
+            padding: 2px;
+            border-radius: var(--radius-sm);
+        }
+        .nav-tab {
+            padding: 6px 16px;
+            border-radius: 5px;
+            font-size: 0.78em;
+            font-weight: 500;
+            color: var(--text-muted);
+            border: none;
+            background: none;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+        .nav-tab.active {
+            background: var(--bg-card);
+            color: var(--text-strong);
+        }
+        .nav-tab:hover:not(.active) { color: var(--text); }
+
+        .topbar-right { display: flex; align-items: center; gap: 12px; }
+
+        {# Menu do usuario (avatar + nome) #}
+        .user-menu {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 4px 12px 4px 4px;
+            border-radius: var(--radius);
+            cursor: pointer;
+            transition: var(--transition);
+        }
+        .user-menu:hover { background: var(--bg); }
+        .user-avatar {
+            width: 28px; height: 28px;
+            border-radius: 6px;
+            background: linear-gradient(135deg, var(--primary), #8b5cf6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 0.7em;
+            color: #fff;
+        }
+        .user-name {
+            font-size: 0.8em;
+            font-weight: 500;
+            color: var(--text-muted);
+        }
+
+        {# Botao de saida (icone) #}
+        .btn-icon {
+            width: 32px; height: 32px;
+            border-radius: var(--radius-sm);
+            border: none;
+            background: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1em;
+            transition: var(--transition);
+        }
+        .btn-icon:hover {
+            background: var(--bg);
+            color: var(--danger);
+        }
+
+        {# ===================================================================
+           MAIN — Area de conteudo com scroll
+           =================================================================== #}
+        .main {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0;
+        }
+
+        {# ===================================================================
+           METRICS BAR — 4 cards com numeros grandes (total, online, etc.)
+           =================================================================== #}
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1px;                /* Linhas finas entre os cards */
+            background: var(--border-light);
+            border-bottom: 1px solid var(--border-light);
+        }
+        .metric-card {
+            background: var(--bg-card);
+            padding: 18px 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            transition: var(--transition);
+        }
+        .metric-card:hover { background: var(--bg-card-hover); }
+        .metric-label {
+            font-size: 0.68em;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+        }
+        .metric-value {
+            font-size: 1.6em;
+            font-weight: 700;
+            color: var(--text-strong);
+            font-family: var(--mono);
+            letter-spacing: -0.5px;
+        }
+        .metric-value.green { color: var(--success); }
+        .metric-value.red { color: var(--danger); }
+        .metric-value.amber { color: var(--warning); }
+        .metric-sub {
+            font-size: 0.72em;
+            color: var(--text-dim);
+        }
+
+        {# ===================================================================
+           GRID SECTION — Lista de monitores
+           =================================================================== #}
+        .grid-section {
+            padding: 20px 28px 28px;
+        }
+        .grid-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+        .grid-header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .grid-title {
+            font-size: 0.9em;
+            font-weight: 600;
+            color: var(--text-strong);
+        }
+        .grid-count {
+            font-size: 0.75em;
+            color: var(--text-muted);
+            background: var(--bg);
+            padding: 2px 10px;
+            border-radius: 20px;
+            font-weight: 500;
+        }
+
+        {# Botao "Novo Monitor" #}
+        .btn-add {
+            background: var(--primary);
+            border: none;
+            color: #fff;
+            font-weight: 600;
+            padding: 9px 20px;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            font-size: 0.82em;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-add:hover {
+            box-shadow: 0 2px 16px var(--primary-glow);
+            transform: translateY(-1px);
+        }
+
+        {# Grid responsivo: auto-ajusta colunas conforme a largura #}
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 12px;
+        }
+
+        {# Estado vazio (quando nao ha monitores) #}
+        .empty {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 64px 20px;
+        }
+        .empty-illustration {
+            width: 80px; height: 80px;
+            margin: 0 auto 16px;
+            border-radius: 50%;
+            background: var(--bg-card);
+            border: 2px dashed var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2em;
+            color: var(--text-dim);
+        }
+        .empty-text {
+            font-size: 1em;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+        }
+        .empty-sub {
+            font-size: 0.82em;
+            color: var(--text-dim);
+        }
+
+        {# ===================================================================
+           CARD — Cada monitor individual
+           =================================================================== #}
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            position: relative;
+            transition: var(--transition);
+            overflow: hidden;
+            /* Animacao de entrada: fade + slide up */
+            animation: fadeSlideUp 0.4s ease-out both;
+        }
+        .card:hover {
+            border-color: #3a4055;
+            background: var(--bg-card-hover);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            transform: translateY(-2px);
+        }
+
+        {# Barra colorida no topo do card (verde=online, vermelho=offline) #}
+        .card-accent {
+            height: 3px;
+            background: var(--border);
+        }
+        .card-accent.online { background: var(--success); }
+        .card-accent.offline { background: var(--danger); }
+        .card-accent.degraded { background: var(--warning); }
+
+        .card-body { padding: 16px 18px 14px; }
+
+        .card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 12px;
+        }
+        .card-info { min-width: 0; flex: 1; }
+        .card-name {
+            font-weight: 600;
+            color: var(--text-strong);
+            font-size: 0.92em;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .card-target {
+            font-family: var(--mono);
+            font-size: 0.72em;
+            color: var(--text-dim);
+            margin-top: 3px;
+        }
+
+        .card-badge-group {
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+            align-items: center;
+        }
+        .type-badge {
+            font-size: 0.62em;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            padding: 3px 8px;
+            border-radius: 4px;
+            color: var(--text-dim);
+        }
+
+        {# Botao de deletar — aparece apenas no hover do card #}
+        /* Botoes de acao nos cards (testar, editar, deletar).
+           .btn-card-action: usado para "Testar" (▶) e "Editar" (✏).
+           .btn-card-del: usado para "Remover" (✕).
+           Ambos sao invisiveis por padrao (opacity: 0) e aparecem no hover do card
+           para manter o visual limpo. */
+        .btn-card-del, .btn-card-action {
+            background: none;
+            border: none;
+            color: var(--text-dim);
+            width: 26px; height: 26px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.75em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;                /* Invisivel por padrao — aparece no hover */
+            transition: var(--transition);
+        }
+        .card:hover .btn-card-del,
+        .card:hover .btn-card-action { opacity: 1; }
+        .btn-card-del:hover {
+            background: var(--danger-dim);
+            color: var(--danger);      /* Vermelho ao passar o mouse (perigo/exclusao) */
+        }
+        .btn-card-action:hover {
+            background: var(--primary-dim);
+            color: var(--primary);     /* Azul ao passar o mouse (acao) */
+        }
+
+        .card-mid {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 12px;
+        }
+
+        {# Status pill — badge arredondado com bolinha + texto #}
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px 4px 10px;
+            border-radius: 20px;
+            font-size: 0.75em;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+        }
+        .status-pill .dot {
+            width: 7px; height: 7px;
+            border-radius: 50%;
+        }
+        .status-pill.online {
+            background: var(--success-dim);
+            color: var(--success);
+        }
+        .status-pill.online .dot {
+            background: var(--success);
+            box-shadow: 0 0 6px var(--success-glow);
+            animation: pulseDot 2.5s ease-in-out infinite;
+        }
+        .status-pill.offline {
+            background: var(--danger-dim);
+            color: var(--danger);
+        }
+        .status-pill.offline .dot {
+            background: var(--danger);
+            box-shadow: 0 0 6px rgba(255,92,92,0.3);
+            animation: pulseDot 1.8s ease-in-out infinite;
+        }
+        .status-pill.degraded {
+            background: var(--warning-dim);
+            color: var(--warning);
+        }
+        .status-pill.degraded .dot {
+            background: var(--warning);
+            box-shadow: 0 0 6px rgba(245,166,35,0.3);
+            animation: pulseDot 2s ease-in-out infinite;
+        }
+        .status-pill.pending { background: var(--bg); color: var(--text-dim); }
+        .status-pill.pending .dot { background: var(--text-dim); }
+
+        .latency {
+            font-family: var(--mono);
+            font-size: 0.78em;
+            color: var(--text-muted);
+        }
+        .latency strong {
+            color: var(--text-strong);
+            font-weight: 600;
+            font-size: 1.1em;
+        }
+
+        .sparkline-wrap {
+            margin-left: auto;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+        }
+        .sparkline-wrap canvas {
+            display: block;
+            border-radius: 3px;
+        }
+
+        .card-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: 12px;
+            border-top: 1px solid var(--border-light);
+        }
+
+        {# Uptime 24h #}
+        .uptime-wrap {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .uptime-label {
+            font-size: 0.7em;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+        .uptime-value {
+            font-family: var(--mono);
+            font-size: 0.82em;
+            font-weight: 700;
+        }
+        .uptime-value.good { color: var(--success); }
+        .uptime-value.warn { color: var(--warning); }
+        .uptime-value.bad { color: var(--danger); }
+
+        {# Blocos de historico (24 mini quadrados online/offline) #}
+        .hist-row {
+            display: flex;
+            gap: 2px;
+            align-items: flex-end;
+        }
+        .hist-block {
+            width: 5px; height: 12px;
+            border-radius: 1px;
+            background: var(--border);
+            transition: background 0.3s;
+        }
+        .hist-block.online { background: var(--success); }
+        .hist-block.offline { background: var(--danger); }
+        .hist-block.degraded { background: var(--warning); }
+
+        {# Contador regressivo para proxima verificacao #}
+        .countdown {
+            font-size: 0.62em;
+            color: var(--text-dim);
+            font-family: var(--mono);
+            white-space: nowrap;
+            min-width: 32px;
+            text-align: right;
+            transition: color 0.3s;
+        }
+        .countdown.urgent { color: var(--warning); }    /* <= 15s */
+        .countdown.imminent { color: var(--success); }  /* <= 5s */
+
+        {# ===================================================================
+           FOOTER — Monitoramento de hardware (CPU, RAM, DISK, Rede)
+           =================================================================== #}
+        .footer {
+            flex-shrink: 0;
+            background: var(--bg-card);
+            border-top: 1px solid var(--border-light);
+            padding: 8px 28px;
+            display: flex;
+            align-items: center;
+            gap: 28px;
+        }
+        .hw-group {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        .hw-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .hw-label {
+            font-size: 0.7em;
+            font-weight: 600;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+        .hw-track {
+            width: 80px;
+            height: 4px;
+            background: var(--bg);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .hw-fill {
+            height: 100%;
+            border-radius: 2px;
+            transition: width 0.6s ease;  /* Animacao suave ao atualizar */
+        }
+        .hw-fill.cpu { background: linear-gradient(90deg, var(--success), #3dd68c); }
+        .hw-fill.ram { background: linear-gradient(90deg, var(--primary), #8b5cf6); }
+        .hw-fill.disk { background: linear-gradient(90deg, var(--warning), #f5a623); }
+        .hw-val {
+            font-family: var(--mono);
+            font-size: 0.75em;
+            color: var(--text-muted);
+            min-width: 32px;
+        }
+        .footer-divider {
+            width: 1px;
+            height: 20px;
+            background: var(--border-light);
+        }
+        .hw-net {
+            font-family: var(--mono);
+            font-size: 0.7em;
+            color: var(--text-dim);
+            display: flex;
+            gap: 12px;
+            margin-left: auto;
+        }
+        .hw-net span { display: flex; align-items: center; gap: 4px; }
+        .hw-net .up { color: var(--success); }
+        .hw-net .down { color: var(--warning); }
+
+        {# ===================================================================
+           MODAL — Formulario para adicionar novo monitor
+           =================================================================== #}
+        .modal-overlay {
+            display: none;              /* Escondido por padrao */
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.65);
+            z-index: 200;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px); /* Efeito vidro no fundo */
+        }
+        .modal-overlay.active { display: flex; }
+
+        .modal {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 32px;
+            width: 480px;
+            max-width: 92vw;
+            box-shadow: var(--shadow-lg);
+            animation: modalIn 0.2s ease-out;  /* Animacao de entrada */
+        }
+        @keyframes modalIn {
+            from { opacity: 0; transform: scale(0.97) translateY(6px); }
+            to   { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .modal-title {
+            font-size: 1.05em;
+            font-weight: 700;
+            color: var(--text-strong);
+            margin-bottom: 24px;
+        }
+        .modal-field {
+            margin-bottom: 16px;
+        }
+        .modal-field label {
+            display: block;
+            font-size: 0.72em;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+        .modal-field input,
+        .modal-field select {
+            width: 100%;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 10px 13px;
+            border-radius: var(--radius-sm);
+            outline: none;
+            font-size: 0.9em;
+            font-family: var(--sans);
+            transition: var(--transition);
+        }
+        .modal-field input:focus,
+        .modal-field select:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px var(--primary-dim);
+        }
+        .modal-field select {
+            cursor: pointer;
+            appearance: none;
+            /* Seta personalizada para o select */
+            background-image: url("data:image/svg+xml,...");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+        }
+        .type-desc {
+            font-size: 0.72em;
+            color: var(--text-dim);
+            margin-top: 5px;
+        }
+        .modal-field.port-field { display: none; }  /* So aparece quando tipo=port */
+
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 24px;
+            justify-content: flex-end;
+        }
+        .btn {
+            padding: 9px 22px;
+            border-radius: var(--radius-sm);
+            font-size: 0.85em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition);
+            border: none;
+        }
+        .btn-cancel {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+        }
+        .btn-cancel:hover { border-color: var(--text-dim); color: var(--text); }
+        .btn-primary {
+            background: var(--primary);
+            color: #fff;
+        }
+        .btn-primary:hover { box-shadow: 0 2px 12px var(--primary-glow); }
+        .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        {# ===================================================================
+           TOAST — Notificacoes temporarias
+           =================================================================== #}
+        .toast-container {
+            position: fixed;
+            bottom: 64px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 300;
+            pointer-events: none;
+        }
+        .toast {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 10px 24px;
+            border-radius: var(--radius);
+            font-size: 0.82em;
+            font-weight: 500;
+            box-shadow: var(--shadow-lg);
+            opacity: 0;
+            transform: translateY(10px);
+            transition: opacity 0.25s ease, transform 0.25s ease;
+            pointer-events: none;
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .toast.success { border-color: var(--success); color: var(--success); }
+        .toast.error { border-color: var(--danger); color: var(--danger); }
+
+        {# ===================================================================
+           RESPONSIVE — Adaptacao para telas menores
+           =================================================================== #}
+        @media (max-width: 900px) {
+            .metrics { grid-template-columns: repeat(2, 1fr); }
+            .metric-card { padding: 14px 18px; }
+            .metric-value { font-size: 1.3em; }
+            .grid-section { padding: 16px; }
+            .grid { grid-template-columns: 1fr; }
+            .footer { flex-wrap: wrap; gap: 12px; padding: 8px 16px; }
+            .hw-track { width: 50px; }
+            .topbar { padding: 0 16px; }
+            .nav-tabs { display: none; }
+        }
+        @media (max-width: 600px) {
+            .metrics { grid-template-columns: 1fr 1fr; }
+            .card-mid { flex-wrap: wrap; }
+        }
+    </style>
+</head>
+<body>
+
+    {# ===================================================================
+       TOPBAR HTML
+       =================================================================== #}
+    <header class="topbar">
+        <div class="topbar-left">
+            {# Logo #}
+            <div class="brand">
+                <span class="brand-mark">M</span>
+                Monito<span>.</span>
+            </div>
+
+            {# Abas de filtro — controladas via JS #}
+            <div class="nav-tabs" id="filter-tabs">
+                <button class="nav-tab active" data-filter="all">Todos</button>
+                <button class="nav-tab" data-filter="online">Online</button>
+                <button class="nav-tab" data-filter="degraded">Degradados</button>
+                <button class="nav-tab" data-filter="offline">Offline</button>
+            </div>
+        </div>
+
+        <div class="topbar-right">
+            {# Avatar do usuario + nome #}
+            <div class="user-menu" onclick="location.href='/logout'" title="Sair">
+                <span class="user-avatar">A</span>
+                <span class="user-name">admin</span>
+            </div>
+            {# Botao de saida #}
+            <button class="btn-icon" onclick="location.href='/logout'" title="Sair">&#x23FB;</button>
+        </div>
+    </header>
+
+    {# ===================================================================
+       METRICS — Linha com 4 indicadores numericos
+       =================================================================== #}
+    <div class="metrics" id="metrics">
+        <div class="metric-card">
+            <span class="metric-label">Total</span>
+            <span class="metric-value" id="m-total">0</span>
+            <span class="metric-sub">monitores configurados</span>
+        </div>
+        <div class="metric-card">
+            <span class="metric-label">Online</span>
+            <span class="metric-value green" id="m-online">0</span>
+            <span class="metric-sub">respondendo normalmente</span>
+        </div>
+        <div class="metric-card">
+            <span class="metric-label">Problemas</span>
+            <span class="metric-value" id="m-problems">0</span>
+            <span class="metric-sub" id="m-problems-sub">offline + degradados</span>
+        </div>
+        <div class="metric-card">
+            <span class="metric-label">Uptime Medio</span>
+            <span class="metric-value" id="m-avg-uptime">--</span>
+            <span class="metric-sub">nas ultimas 24h</span>
+        </div>
+    </div>
+
+    {# ===================================================================
+       MAIN — Grade de monitores
+       =================================================================== #}
+    <div class="main">
+        <div class="grid-section">
+            {# Cabecalho da grade com titulo e botao adicionar #}
+            <div class="grid-header">
+                <div class="grid-header-left">
+                    <span class="grid-title">Monitores</span>
+                    <span class="grid-count" id="grid-count">0</span>
+                </div>
+                <button class="btn-add" onclick="abrirModalNovo()">+ Novo</button>
+            </div>
+
+            {# Grid dinamico — os cards sao inseridos via JavaScript #}
+            <div class="grid" id="grid"></div>
+        </div>
+    </div>
+
+    {# ===================================================================
+       FOOTER — Hardware monitoring (CPU, RAM, DISK, Rede)
+       =================================================================== #}
+    <footer class="footer">
+        {# Atribuicao — exibida discretamente no canto esquerdo #}
+        <span style="font-size:0.6em;color:var(--text-dim);white-space:nowrap;">
+            by <a href="https://github.com/otaviotomaseli" target="_blank"
+               style="color:var(--text-dim);text-decoration:none;border-bottom:1px dotted var(--border);">
+               otaviotomaseli</a>
+        </span>
+        <div class="footer-divider"></div>
+        <span class="hw-label">Sistema</span>
+        <div class="hw-group">
+            <div class="hw-item">
+                <span class="hw-label">CPU</span>
+                <div class="hw-track"><div class="hw-fill cpu" id="hw-cpu" style="width:0%"></div></div>
+                <span class="hw-val" id="hw-cpu-v">0%</span>
+            </div>
+            <div class="hw-item">
+                <span class="hw-label">RAM</span>
+                <div class="hw-track"><div class="hw-fill ram" id="hw-ram" style="width:0%"></div></div>
+                <span class="hw-val" id="hw-ram-v">0%</span>
+            </div>
+            <div class="hw-item">
+                <span class="hw-label">DISK</span>
+                <div class="hw-track"><div class="hw-fill disk" id="hw-disk" style="width:0%"></div></div>
+                <span class="hw-val" id="hw-disk-v">0%</span>
+            </div>
+        </div>
+        <div class="footer-divider"></div>
+        <div class="hw-net">
+            <span class="up">&#8593; <span id="hw-up">0.0</span></span>
+            <span class="down">&#8595; <span id="hw-down">0.0</span></span>
+            <span style="color:var(--text-dim)">MB</span>
+        </div>
+    </footer>
+
+    {# ===================================================================
+       TOAST — Container para notificacoes
+       =================================================================== #}
+    <div class="toast-container"><div class="toast" id="toast"></div></div>
+
+    {# ===================================================================
+       MODAL — Formulario para adicionar novo monitor
+       =================================================================== #}
+    <div class="modal-overlay" id="modal-overlay">
+        <div class="modal">
+            {# Titulo dinamico: "Novo Monitor" ou "Editar Monitor" conforme o modo #}
+            <div class="modal-title" id="modal-title">Novo Monitor</div>
+
+            {# Campo oculto que armazena o ID do monitor durante a edicao.
+               Quando vazio: o modal esta em modo "criar" (POST /api/monitors).
+               Quando preenchido: o modal esta em modo "editar" (PUT /api/monitors/<id>).
+               Isto permite reutilizar o mesmo formulario HTML para ambas as operacoes. #}
+            <input type="hidden" id="m-edit-id" value="">
+
+            <div class="modal-field">
+                 <label for="m-name">Nome do Monitor</label>
+                 <input type="text" id="m-name" placeholder="ex: Servidor de Producao" autofocus>
+             </div>
+
+             <div class="modal-field">
+                 <label for="m-target">Alvo</label>
+                 <input type="text" id="m-target" placeholder="ex: 192.168.1.1, https://meusite.com, google.com">
+             </div>
+
+             <div class="modal-field">
+                 <label for="m-type">Tipo de Verificacao</label>
+                 <select id="m-type">
+                     {% for key, ct in check_types.items() %}
+                     <option value="{{ key }}">{{ ct.label }}</option>
+                     {% endfor %}
+                 </select>
+                 {# Descricao do tipo selecionado (atualizado via JS) #}
+                 <div class="type-desc" id="m-type-desc">{{ check_types['ping'].desc }}</div>
+             </div>
+
+             {# Campo de porta — aparece apenas quando tipo='port' #}
+             <div class="modal-field port-field" id="port-field">
+                 <label for="m-port">Porta TCP</label>
+                 <input type="number" id="m-port" placeholder="ex: 443" min="1" max="65535">
+             </div>
+
+             <div class="modal-actions">
+                 <button class="btn btn-cancel" onclick="fecharModal()">Cancelar</button>
+                 <button class="btn btn-primary" id="btn-save" onclick="salvarMonitor()">Criar Monitor</button>
+             </div>
+         </div>
+     </div>
+
+    {# ===================================================================
+       JAVASCRIPT — Toda a logica do frontend
+       =================================================================== #}
+    <script>
+        // Variavel injetada pelo Flask com os tipos de verificacao disponiveis
+        const CHECK_TYPES = {{ check_types | tojson }};
+
+        // Estado global do dashboard
+        let filtroAtivo = 'all';         // Filtro atual: 'all' | 'online' | 'degraded' | 'offline'
+        let dadosMonitores = [];         // Ultimos dados recebidos da API
+        let prevMetrics = { total: 0, online: 0, problems: 0, avgU: 0 };
+
+        // ====================================================================
+        // FILTROS — Controle das abas de filtro
+        // ====================================================================
+
+        // Delegacao de eventos: um unico listener para todas as abas
+        document.getElementById('filter-tabs').addEventListener('click', e => {
+            const btn = e.target.closest('.nav-tab');
+            if (!btn) return;
+
+            // Atualiza a aba ativa visualmente
+            document.querySelectorAll('#filter-tabs .nav-tab').forEach(t => t.classList.remove('active'));
+            btn.classList.add('active');
+
+            // Atualiza o filtro e re-renderiza
+            filtroAtivo = btn.dataset.filter;
+            renderizarGrid();
+        });
+
+        /**
+         * filtraMonitores — Aplica o filtro atual na lista de monitores.
+         * @param {Array} data — Lista completa de monitores
+         * @returns {Array} — Lista filtrada
+         */
+        function filtraMonitores(data) {
+            if (filtroAtivo === 'all') return data;
+            return data.filter(m => {
+                const st = m.last_check ? m.last_check.status : 'pending';
+                return st === filtroAtivo;
+            });
+        }
+
+        // ====================================================================
+        // TOAST — Notificacoes temporarias na tela
+        // ====================================================================
+
+        /**
+         * toast — Exibe uma mensagem temporaria.
+         * @param {string} msg — Texto a exibir
+         * @param {string} type — Opcional: 'success' | 'error'
+         */
+        function toast(msg, type) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.className = 'toast' + (type ? ' ' + type : '') + ' show';
+            clearTimeout(el._t);
+            el._t = setTimeout(() => el.classList.remove('show'), 3200);
+        }
+
+        // ====================================================================
+        // MODAL — Abrir/fechar/salvar novo monitor
+        // ====================================================================
+
+        // abrirModal e fecharModal foram movidos para cima (junto com salvarMonitor)
+        // Mantidos como atalhos para uso nos botoes do modal
+        function abrirModalNovo() { abrirModal(null); }
+
+        // Fecha modal ao clicar no fundo escuro (overlay)
+        document.getElementById('modal-overlay').addEventListener('click', e => {
+            if (e.target === e.currentTarget) fecharModal();
+        });
+
+        // Quando muda o tipo de verificacao, atualiza a descricao e mostra/esconde campo porta
+        document.getElementById('m-type').addEventListener('change', function() {
+            const ct = CHECK_TYPES[this.value];
+            document.getElementById('m-type-desc').textContent = ct.desc;
+            document.getElementById('port-field').style.display = this.value === 'port' ? 'block' : 'none';
+        });
+
+        // Enter no campo "Alvo" dispara o salvamento
+        document.getElementById('m-target').addEventListener('keydown', e => {
+            if (e.key === 'Enter') salvarMonitor();
+        });
+
+        let salvando = false;  // Evita duplo clique
+
+        /**
+         * salvarMonitor — Cria ou atualiza um monitor via API.
+         *
+         * Funcionamento:
+         * 1. Le o campo oculto m-edit-id para determinar o modo:
+         *    - Vazio   → modo CRIAR (POST /api/monitors)
+         *    - Preenchido → modo EDITAR (PUT /api/monitors/<id>)
+         * 2. Valida os campos obrigatorios (nome, alvo, porta se tipo='port')
+         * 3. Envia a requisicao para a API
+         * 4. Se sucesso: fecha o modal, limpa o formulario, recarrega dashboard
+         * 5. Se erro: exibe toast com a mensagem de erro
+         *
+         * O bloqueio salvando evita duplo clique no botao.
+         */
+        async function salvarMonitor() {
+            if (salvando) return;
+
+            const editId = document.getElementById('m-edit-id').value;
+            const name = document.getElementById('m-name').value.trim();
+            const target = document.getElementById('m-target').value.trim();
+            const type = document.getElementById('m-type').value;
+            const port = parseInt(document.getElementById('m-port').value);
+
+            // Validacoes (mesmas do backend — camada dupla de seguranca)
+            if (!name) { toast('Informe o nome do monitor', 'error'); return; }
+            if (!target) { toast('Informe o alvo', 'error'); return; }
+            if (type === 'port' && !port) { toast('Informe a porta TCP', 'error'); return; }
+
+            salvando = true;
+            document.getElementById('btn-save').disabled = true;
+
+            try {
+                // Escolhe metodo e URL conforme o modo (criar vs editar)
+                const method = editId ? 'PUT' : 'POST';
+                const url = editId ? '/api/monitors/' + editId : '/api/monitors';
+                const res = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, target, check_type: type, port })
+                });
+
+                if (!res.ok) {
+                    const err = await res.json();
+                    toast(err.error || 'Erro ao salvar', 'error');
+                    return;
+                }
+
+                fecharModal();
+                limparModal();
+                carregarDashboard();
+                toast(editId ? 'Monitor atualizado' : 'Monitor criado');
+
+            } catch (e) {
+                toast('Erro de conexao', 'error');
+            } finally {
+                salvando = false;
+                document.getElementById('btn-save').disabled = false;
+            }
+        }
+
+        /**
+         * limparModal — Reseta o formulario do modal para o estado inicial.
+         * Limpa todos os campos, esconde o campo de porta, restaura o titulo
+         * e o texto do botao para "Novo Monitor" / "Criar Monitor".
+         * Chamado ao abrir o modal para criar um novo monitor.
+         */
+        function limparModal() {
+            document.getElementById('m-edit-id').value = '';
+            document.getElementById('m-name').value = '';
+            document.getElementById('m-target').value = '';
+            document.getElementById('m-port').value = '';
+            document.getElementById('m-type').value = 'ping';
+            document.getElementById('m-type-desc').textContent = CHECK_TYPES['ping'].desc;
+            document.getElementById('port-field').style.display = 'none';
+            document.getElementById('modal-title').textContent = 'Novo Monitor';
+            document.getElementById('btn-save').textContent = 'Criar Monitor';
+        }
+
+        /**
+         * abrirModal — Abre o modal no modo criacao ou edicao.
+         * @param {Object|null} dados — Se null: modo criacao (formulario vazio).
+         *                              Se objeto: modo edicao (campos preenchidos).
+         *
+         * No modo edicao:
+         *   - Preenche o campo oculto m-edit-id com o ID do monitor
+         *   - Preenche todos os campos com os valores atuais
+         *   - Altera o titulo para "Editar Monitor" e o botao para "Salvar"
+         *   - Mostra o campo de porta se o tipo for 'port'
+         */
+        function abrirModal(dados) {
+            if (dados) {
+                // Modo edicao — preenche o formulario com os dados existentes
+                document.getElementById('m-edit-id').value = dados.id;
+                document.getElementById('m-name').value = dados.name;
+                document.getElementById('m-target').value = dados.target;
+                document.getElementById('m-type').value = dados.check_type;
+                if (dados.port) document.getElementById('m-port').value = dados.port;
+                const ct = CHECK_TYPES[dados.check_type];
+                document.getElementById('m-type-desc').textContent = ct ? ct.desc : '';
+                document.getElementById('port-field').style.display = dados.check_type === 'port' ? 'block' : 'none';
+                document.getElementById('modal-title').textContent = 'Editar Monitor';
+                document.getElementById('btn-save').textContent = 'Salvar';
+            } else {
+                // Modo criacao — formulario vazio
+                limparModal();
+            }
+            document.getElementById('modal-overlay').classList.add('active');
+            document.getElementById('m-name').focus();
+        }
+
+        /**
+         * fecharModal — Fecha o modal (remove a classe .active do overlay).
+         */
+        function fecharModal() {
+            document.getElementById('modal-overlay').classList.remove('active');
+        }
+
+        // ====================================================================
+        // CARD — Criacao de cada card de monitor
+        // ====================================================================
+
+        /**
+         * criarCard — Monta o HTML de um card de monitor.
+         * @param {Object} m — Dados do monitor vindos da API
+         * @returns {HTMLElement} — Elemento .card pronto para ser inserido no DOM
+         */
+        function criarCard(m) {
+            const div = document.createElement('div');
+            div.className = 'card';
+            div.id = 'card-' + m.id;
+
+            const checks = m.recent_checks || [];
+            const last = m.last_check || {};
+            const st = last.status || 'pending';
+            const lat = last.response_time_ms;
+            const statusLabel = st.charAt(0).toUpperCase() + st.slice(1);
+
+            // Css class para cor do uptime
+            const uptime = m.uptime_24h || 0;
+            const uClass = uptime >= 99 ? 'good' : (uptime >= 95 ? 'warn' : 'bad');
+
+            // Blocos de historico (max 24)
+            let histHtml = '';
+            const hlen = Math.min(checks.length, 24);
+            for (let i = 0; i < hlen; i++) {
+                const s = checks[i] ? checks[i].status : 'pending';
+                histHtml += '<div class="hist-block ' + s + '"></div>';
+            }
+
+            // Contagem regressiva para proxima verificacao
+            const nextTs = m.next_check_at;  // Timestamp UNIX
+            const nextSecs = nextTs ? Math.max(0, Math.round(nextTs - Date.now() / 1000)) : null;
+
+            // Sufixo de porta (ex: ":443") quando tipo=port
+            const portStr = m.check_type === 'port' && m.port ? ':' + m.port : '';
+
+            // Montagem do HTML do card
+            div.innerHTML =
+                // Barra de acento colorida no topo
+                '<div class="card-accent ' + st + '"></div>' +
+                '<div class="card-body">' +
+
+                    // Linha superior: nome + target + badge
+                    '<div class="card-top">' +
+                        '<div class="card-info">' +
+                            '<div class="card-name">' + esc(m.name) + '</div>' +
+                            '<div class="card-target">' + esc(m.target) + portStr + '</div>' +
+                        '</div>' +
+                        /* Grupo de botoes no cabecalho do card:
+                           - type-badge: badge com o tipo de verificacao (ping/http/port/dns)
+                           - btn-card-action ▶: executa teste imediato (POST /api/monitors/<id>/test)
+                           - btn-card-action ✏: abre modal preenchido para edicao
+                           - btn-card-del ✕: remove o monitor (com confirmacao) */
+                        '<div class="card-badge-group">' +
+                            '<span class="type-badge">' + m.check_type + '</span>' +
+                            '<button class="btn-card-action" onclick="testarMonitor(' + m.id + ', this)" title="Testar agora">&#9654;</button>' +
+                            '<button class="btn-card-action" onclick="editarMonitor(' + m.id + ')" title="Editar">&#9998;</button>' +
+                            '<button class="btn-card-del" onclick="deletarMonitor(' + m.id + ')" title="Remover">&#10005;</button>' +
+                        '</div>' +
+                    '</div>' +
+
+                    // Linha do meio: status pill + latencia + sparkline
+                    '<div class="card-mid">' +
+                        '<span class="status-pill ' + st + '"><span class="dot"></span>' + statusLabel + '</span>' +
+                        (lat != null ? '<span class="latency"><strong>' + lat + '</strong> ms</span>' : '') +
+                        '<div class="sparkline-wrap"><canvas id="spark-' + m.id + '" width="90" height="22"></canvas></div>' +
+                    '</div>' +
+
+                    // Rodape: uptime + historico + contador
+                    '<div class="card-bottom">' +
+                        '<div class="uptime-wrap">' +
+                            '<span class="uptime-label">Uptime 24h</span>' +
+                            '<span class="uptime-value ' + uClass + '">' + uptime + '%</span>' +
+                        '</div>' +
+                        '<div class="hist-row">' + histHtml + '</div>' +
+                        '<span class="countdown" id="cd-' + m.id + '" data-ts="' + (nextTs || '') + '">' +
+                            (nextSecs != null ? (nextSecs + 's') : '--') +
+                        '</span>' +
+                    '</div>' +
+                '</div>';
+
+            // Desenha o sparkline apos o card estar no DOM
+            setTimeout(() => desenharSpark(m.id, checks), 80);
+
+            return div;
+        }
+
+        /**
+         * esc — Escapa caracteres HTML para evitar XSS.
+         * @param {string} s — Texto puro
+         * @returns {string} — Texto seguro para innerHTML
+         */
+        function esc(s) {
+            const d = document.createElement('div');
+            d.textContent = s;
+            return d.innerHTML;
+        }
+
+        // ====================================================================
+        // SPARKLINE — Mini grafico de latencia em cada card
+        // ====================================================================
+
+        /**
+         * desenharSpark — Desenha o grafico de linha (sparkline) de um monitor.
+         * Usa Canvas 2D para renderizacao leve.
+         * @param {number} id — ID do monitor
+         * @param {Array} checks — Ultimos resultados (cada um com response_time_ms)
+         */
+        function desenharSpark(id, checks) {
+            const c = document.getElementById('spark-' + id);
+            if (!c) return;
+            const ctx = c.getContext('2d');
+            const vals = checks.map(x => x.response_time_ms).filter(v => v != null);
+
+            if (vals.length < 2) {
+                ctx.fillStyle = '#1e2330';
+                ctx.fillRect(0, 0, c.width, c.height);
+                return;
+            }
+
+            const mx = Math.max(...vals, 1);
+            const mn = Math.min(...vals, 0);
+            const rg = Math.max(mx - mn, 1);
+            const isOk = checks[checks.length - 1]?.status === 'online';
+
+            ctx.clearRect(0, 0, c.width, c.height);
+
+            // Gradiente de fundo (preenchimento abaixo da linha)
+            const grad = ctx.createLinearGradient(0, 0, 0, c.height);
+            const clr = isOk ? '61,214,140' : '255,92,92';
+            grad.addColorStop(0, 'rgba(' + clr + ',0.25)');
+            grad.addColorStop(1, 'rgba(' + clr + ',0)');
+
+            // Preenchimento
+            ctx.beginPath();
+            vals.forEach((v, i) => {
+                const x = (i / (vals.length - 1)) * (c.width - 2) + 1;
+                const y = c.height - ((v - mn) / rg) * (c.height - 4) - 2;
+                i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+            });
+            ctx.lineTo(c.width - 1, c.height);
+            ctx.lineTo(1, c.height);
+            ctx.closePath();
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            // Linha
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgba(' + clr + ',0.8)';
+            ctx.lineWidth = 1.2;
+            vals.forEach((v, i) => {
+                const x = (i / (vals.length - 1)) * (c.width - 2) + 1;
+                const y = c.height - ((v - mn) / rg) * (c.height - 4) - 2;
+                i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+        }
+
+        // ====================================================================
+        // ANIMACOES — Animacao de numeros nas metricas
+        // ====================================================================
+
+        /**
+         * animarNumero — Anima o incremento/decremento de um valor numerico.
+         * Cria uma transicao suave do valor atual ate o novo valor.
+         * @param {HTMLElement} el — Elemento que exibe o numero
+         * @param {number} alvo — Valor final desejado
+         * @param {string} sufixo — Opcional: '%' ou outro texto apos o numero
+         */
+        function animarNumero(el, alvo, sufixo) {
+            const atual = parseInt(el.textContent) || 0;
+            const diff = alvo - atual;
+            if (diff === 0) { el.textContent = alvo + (sufixo || ''); return; }
+
+            const passos = 12;               // Quantos frames de animacao
+            const passo = diff / passos;
+            let i = 0;
+
+            el.textContent = atual + (sufixo || '');
+            const timer = setInterval(() => {
+                i++;
+                const val = Math.round(atual + passo * i);
+                el.textContent = val + (sufixo || '');
+                if (i >= passos) {
+                    clearInterval(timer);
+                    el.textContent = alvo + (sufixo || '');
+                }
+            }, 30);  // 30ms entre cada frame
+        }
+
+        // ====================================================================
+        // RENDER — Renderizacao da grade (com filtro)
+        // ====================================================================
+
+        /**
+         * renderizarGrid — Renderiza (ou re-renderiza) os cards na grade.
+         * Aplica o filtro atual antes de renderizar.
+         */
+        function renderizarGrid() {
+            const grid = document.getElementById('grid');
+            const count = document.getElementById('grid-count');
+            const filtrados = filtraMonitores(dadosMonitores);
+
+            count.textContent = filtrados.length + '/' + dadosMonitores.length;
+
+            grid.innerHTML = '';
+            if (!filtrados.length) {
+                const msg = filtroAtivo === 'all'
+                    ? '<div class="empty-illustration">+</div><div class="empty-text">Nenhum monitor configurado</div><div class="empty-sub">Clique em "+ Novo" para adicionar o primeiro</div>'
+                    : '<div class="empty-illustration">!</div><div class="empty-text">Nenhum monitor ' + filtroAtivo + '</div><div class="empty-sub">Tente alterar o filtro</div>';
+                grid.innerHTML = '<div class="empty">' + msg + '</div>';
+                return;
+            }
+
+            // Adiciona cada card com delay escalonado (animacao em cascata)
+            filtrados.forEach((m, i) => {
+                const card = criarCard(m);
+                card.style.animationDelay = (i * 0.05) + 's';
+                grid.appendChild(card);
+            });
+        }
+
+        // ====================================================================
+        // DASHBOARD — Busca de dados na API
+        // ====================================================================
+
+        /**
+         * carregarDashboard — Busca dados da API e atualiza a界面.
+         * Chamado a cada 6 segundos e apos cada acao (adicionar/remover).
+         */
+        async function carregarDashboard() {
+            try {
+                // Requisicoes paralelas: sumario + dashboard completo
+                const [sumRes, dashRes] = await Promise.all([
+                    fetch('/api/summary'),
+                    fetch('/api/dashboard')
+                ]);
+                const sum = await sumRes.json();
+                const data = await dashRes.json();
+                dadosMonitores = data;
+
+                // --- METRICAS (com animacao de contagem) ---
+                animarNumero(document.getElementById('m-total'), sum.total);
+                animarNumero(document.getElementById('m-online'), sum.online);
+
+                const problems = sum.offline + sum.degraded;
+                const mP = document.getElementById('m-problems');
+                animarNumero(mP, problems);
+                mP.className = 'metric-value' + (problems > 0 ? ' red' : '');
+                document.getElementById('m-problems-sub').textContent =
+                    sum.offline + ' offline, ' + sum.degraded + ' degradado' + (sum.degraded !== 1 ? 's' : '');
+
+                // Uptime medio geral
+                let avgU = 0;
+                data.forEach(m => { avgU += m.uptime_24h || 0; });
+                avgU = data.length ? (avgU / data.length) : 0;
+                const avgEl = document.getElementById('m-avg-uptime');
+                if (data.length) {
+                    const prevU = parseFloat(avgEl.textContent) || 0;
+                    if (Math.abs(avgU - prevU) > 0.5) {
+                        animarNumero(avgEl, Math.round(avgU * 10) / 10, '%');
+                    } else {
+                        avgEl.textContent = avgU.toFixed(1) + '%';
+                    }
+                } else {
+                    avgEl.textContent = '--';
+                }
+                avgEl.className = 'metric-value' + (avgU >= 99 ? ' green' : (avgU >= 95 ? '' : ' red'));
+
+                prevMetrics = { total: sum.total, online: sum.online, problems, avgU };
+
+                // --- GRADE ---
+                const grid = document.getElementById('grid');
+                const isFirstLoad = grid.querySelector('.skeleton') !== null ||
+                    (!grid.children.length && data.length > 0);
+
+                if (isFirstLoad) {
+                    // Mostra skeleton loading por 500ms, depois renderiza
+                    grid.innerHTML = '';
+                    for (let i = 0; i < Math.min(data.length, 3); i++) {
+                        const sk = document.createElement('div');
+                        sk.className = 'skeleton';
+                        sk.innerHTML =
+                            '<div class="skeleton-bar"></div>' +
+                            '<div class="skeleton-body">' +
+                                '<div class="skeleton-line med"></div>' +
+                                '<div class="skeleton-line short"></div>' +
+                                '<div class="skeleton-row">' +
+                                    '<div class="skeleton-pill"></div>' +
+                                    '<div class="skeleton-spark"></div>' +
+                                '</div>' +
+                                '<div class="skeleton-footer">' +
+                                    '<div class="skeleton-line" style="width:90px;height:10px;margin:0"></div>' +
+                                    '<div class="skeleton-blocks"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>' +
+                                '</div></div>';
+                        grid.appendChild(sk);
+                    }
+                    setTimeout(renderizarGrid, 500);
+                } else {
+                    // Atualizacao normal: re-renderiza com filtro
+                    renderizarGrid();
+                }
+
+            } catch (e) {
+                console.error('Dashboard load error', e);
+            }
+        }
+
+        // ====================================================================
+        // HARDWARE — Atualizacao dos indicadores de hardware
+        // ====================================================================
+
+        /**
+         * carregarHardware — Busca stats de hardware na API e atualiza o footer.
+         * Chamado a cada 4 segundos.
+         */
+        async function carregarHardware() {
+            try {
+                const r = await fetch('/api/hardware');
+                const d = await r.json();
+
+                document.getElementById('hw-cpu').style.width = d.cpu + '%';
+                document.getElementById('hw-cpu-v').textContent = d.cpu + '%';
+                document.getElementById('hw-ram').style.width = d.ram + '%';
+                document.getElementById('hw-ram-v').textContent = d.ram + '%';
+                document.getElementById('hw-disk').style.width = d.disk + '%';
+                document.getElementById('hw-disk-v').textContent = d.disk + '%';
+                document.getElementById('hw-up').textContent = d.net_sent_mb;
+                document.getElementById('hw-down').textContent = d.net_recv_mb;
+            } catch (e) { /* hardware offline — ignora */ }
+        }
+
+        // ====================================================================
+        // DELETAR — Remocao de monitor
+        // ====================================================================
+
+        /**
+         * editarMonitor — Acionado pelo botao ✏ no card do monitor.
+         * Busca os dados do monitor no array dadosMonitores (ja carregado da API)
+         * e chama abrirModal() no modo edicao com os dados preenchidos.
+         *
+         * @param {number} id — ID do monitor a ser editado
+         */
+        function editarMonitor(id) {
+            const m = dadosMonitores.find(d => d.id === id);
+            if (m) abrirModal(m);
+        }
+
+        /**
+         * testarMonitor — Acionado pelo botao ▶ no card do monitor.
+         * Executa uma verificacao IMEDIATA (sem esperar o worker) via
+         * POST /api/monitors/<id>/test.
+         *
+         * Fluxo:
+         * 1. Troca o icone do botao para "…" (feedback visual de carregamento)
+         * 2. Chama a API de teste (que executa run_check() sem salvar no banco)
+         * 3. Exibe o resultado em um toast:
+         *    - Se online: toast verde com a latencia (ex: "online - 42ms")
+         *    - Se offline/degraded/error: toast vermelho com o erro
+         * 4. Restaura o icone original do botao
+         *
+         * @param {number} id — ID do monitor a testar
+         * @param {HTMLElement} el — Elemento do botao (para feedback visual)
+         */
+        async function testarMonitor(id, el) {
+            if (!el) el = event && event.target;
+            if (!el) return;
+            const orig = el.innerHTML;
+            el.innerHTML = '…';     // Feedback visual: "processando..."
+            el.style.opacity = '1';
+            try {
+                const res = await fetch('/api/monitors/' + id + '/test', { method: 'POST' });
+                const data = await res.json();
+                if (data.status === 'online') {
+                    toast(data.status + ' - ' + data.response_time_ms + 'ms', 'success');
+                } else {
+                    toast(data.status + (data.error ? ' - ' + data.error : ''), 'error');
+                }
+            } catch (e) {
+                toast('Erro no teste', 'error');
+            } finally {
+                el.innerHTML = orig;  // Restaura o icone ▶
+            }
+        }
+
+        /**
+         * deletarMonitor — Acionado pelo botao ✕ no card do monitor.
+         * Remove o monitor e todos os seus resultados do banco via
+         * DELETE /api/monitors/<id>.
+         *
+         * Antes de remover, exibe um confirm() para evitar exclusao acidental.
+         * Apos remover, recarrega o dashboard e exibe toast de confirmacao.
+         *
+         * @param {number} id — ID do monitor a remover
+         */
+        async function deletarMonitor(id) {
+            if (!confirm('Remover este monitor permanentemente?')) return;
+            try {
+                await fetch('/api/monitors/' + id, { method: 'DELETE' });
+                carregarDashboard();
+                toast('Monitor removido');
+            } catch (e) {
+                toast('Erro ao remover', 'error');
+            }
+        }
+
+        // ====================================================================
+        // COUNTDOWN — Atualizacao dos contadores regressivos
+        // ====================================================================
+
+        /**
+         * tickCountdowns — Atualiza todos os contadores "proxima verificacao em Xs".
+         * Chamado a cada 1 segundo.
+         */
+        function tickCountdowns() {
+            const now = Date.now() / 1000;  // Timestamp UNIX atual
+            document.querySelectorAll('.countdown').forEach(el => {
+                const ts = parseFloat(el.dataset.ts);
+                if (!ts) { el.textContent = '--'; return; }
+
+                const left = Math.max(0, Math.round(ts - now));
+
+                // Muda a cor conforme a urgencia
+                if (left <= 5) {
+                    el.textContent = left + 's';
+                    el.className = 'countdown imminent';  // Verde
+                } else if (left <= 15) {
+                    el.textContent = left + 's';
+                    el.className = 'countdown urgent';    // Amarelo
+                } else {
+                    el.textContent = left + 's';
+                    el.className = 'countdown';            // Cinza
+                }
+            });
+        }
+
+        // ====================================================================
+        // INICIALIZACAO — Carrega dados e inicia os intervals
+        // ====================================================================
+
+        carregarDashboard();           // Primeira carga
+        carregarHardware();            // Primeira carga
+
+        // Polling periodico (atualizacao em tempo real)
+        setInterval(carregarDashboard, 6000);  // Dashboard a cada 6s
+        setInterval(carregarHardware, 4000);   // Hardware a cada 4s
+        setInterval(tickCountdowns, 1000);      // Countdown a cada 1s
+    </script>
+</body>
+</html>

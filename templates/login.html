@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+{# ===================================================================
+   MONITO — Login
+   MIT License — Copyright (c) 2026 Otavio Tomaseli (otaviotomaseli)
+   https://github.com/otaviotomaseli
+   =================================================================== #}
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    {# viewport: adaptacao para telas pequenas (mobile) #}
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monito — Login</title>
+    <style>
+        {# ===================================================================
+           ESTILOS DA TELA DE LOGIN
+           Tema escuro consistente com o dashboard, porem mais minimalista.
+           =================================================================== #}
+
+        {# Reset basico #}
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #0d1117;        /* Mesmo fundo escuro do dashboard */
+            color: #c9d1d9;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            height: 100vh;              /* Viewport inteira */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        {# Card centralizado com o formulario #}
+        .card {
+            background: #161b22;         /* Fundo levemente mais claro que o body */
+            border: 1px solid #30363d;
+            border-radius: 12px;
+            padding: 48px 40px 40px;
+            width: 380px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+        }
+
+        {# Logotipo #}
+        .logo {
+            font-size: 1.8em;
+            font-weight: 700;
+            color: #f0f6fc;
+            text-align: center;
+            margin-bottom: 4px;
+        }
+        .logo span { color: #58a6ff; }  /* Destaque azul no ponto */
+
+        {# Subtitulo #}
+        .sub {
+            text-align: center;
+            color: #8b949e;
+            font-size: 0.82em;
+            margin-bottom: 32px;
+        }
+
+        {# ROTULOS dos campos (maiusculo, pequeno, cinza) #}
+        label {
+            font-size: 0.78em;
+            font-weight: 600;
+            color: #8b949e;
+            display: block;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        {# CAMPOS DE TEXTO #}
+        input {
+            width: 100%;
+            background: #0d1117;
+            border: 1px solid #30363d;
+            color: #c9d1d9;
+            padding: 12px 14px;
+            border-radius: 8px;
+            outline: none;
+            font-size: 0.95em;
+            margin-bottom: 18px;
+            transition: border-color 0.2s;
+        }
+        input:focus {
+            border-color: #58a6ff;      /* Azul ao focar */
+            box-shadow: 0 0 0 3px rgba(88,166,255,0.15);
+        }
+
+        {# BOTAO DE ACESSO (verde, estilo GitHub) #}
+        button {
+            width: 100%;
+            background: #238636;
+            border: 1px solid #2ea043;
+            padding: 12px;
+            border-radius: 8px;
+            color: #fff;
+            font-weight: 600;
+            font-size: 0.95em;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover { background: #2ea043; }
+
+        {# Mensagem de erro (vermelho) — exibida quando credenciais sao invalidas #}
+        .error {
+            color: #f85149;
+            font-size: 0.85em;
+            margin-top: 16px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    {# ===================================================================
+       CARD DE LOGIN
+       =================================================================== #}
+    <div class="card">
+        {# Brand #}
+        <div class="logo">Monito<span>.</span></div>
+        <div class="sub">Monitoramento de Infraestrutura</div>
+
+        {# Formulario — method POST envia para a mesma rota /login #}
+        <form method="POST">
+            <label for="username">Usuario</label>
+            <input type="text" id="username" name="username" required autofocus>
+
+            <label for="password">Senha</label>
+            <input type="password" id="password" name="password" required>
+
+            <button type="submit">Acessar</button>
+        </form>
+
+        {# Se houver erro de autenticacao, exibe a mensagem #}
+        {% if error %}
+            <div class="error">{{ error }}</div>
+        {% endif %}
+
+        {# Atribuicao #}
+        <div style="text-align:center;margin-top:24px;font-size:0.7em;color:#434960;">
+            by <a href="https://github.com/otaviotomaseli" target="_blank"
+               style="color:#434960;text-decoration:none;border-bottom:1px dotted #30363d;">
+               otaviotomaseli</a>
+        </div>
+    </div>
+</body>
+</html>

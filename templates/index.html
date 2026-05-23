@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Monitor — WebOS Edition</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --primary: #00d2ff;
+            --primary-dim: rgba(0, 210, 255, 0.15);
+            --primary-glow: rgba(0, 210, 255, 0.25);
+            --success: #00ff88;
+            --success-dim: rgba(0, 255, 136, 0.12);
+            --success-glow: rgba(0, 255, 136, 0.25);
+            --danger: #ff4b2b;
+            --danger-dim: rgba(255, 75, 43, 0.12);
+            --danger-glow: rgba(255, 75, 43, 0.25);
+            --warning: #ffae00;
+            --bg-raiz: #0a0a0f;
+            --bg-card: rgba(255, 255, 255, 0.035);
+            --bg-card-hover: rgba(255, 255, 255, 0.06);
+            --border: rgba(255, 255, 255, 0.07);
+            --border-active: rgba(255, 255, 255, 0.15);
+            --texto: #e8e8ee;
+            --texto-fraco: rgba(255, 255, 255, 0.45);
+            --texto-fort: #ffffff;
+            --radius: 12px;
+            --radius-sm: 8px;
+            --radius-lg: 16px;
+            --sombra: 0 8px 32px rgba(0, 0, 0, 0.5);
+            --fonte: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            --fonte-mono: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: var(--bg-raiz);
+            color: var(--texto);
+            font-family: var(--fonte);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+
+        #star-field {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: -1;
+            background:
+                radial-gradient(ellipse at 20% 50%, rgba(0, 210, 255, 0.03) 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 20%, rgba(0, 255, 136, 0.02) 0%, transparent 50%);
+        }
+
+        .container {
+            flex-grow: 1;
+            display: grid;
+            grid-template-columns: 320px 1fr 320px;
+            gap: 12px;
+            padding: 20px;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+
+        .coluna {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 10;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 8px 4px 120px;
+            scroll-behavior: smooth;
+        }
+
+        .centro {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+        }
+
+        #canvas-container {
+            width: 520px;
+            height: 520px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            filter: drop-shadow(0 0 40px rgba(0, 210, 255, 0.08));
+        }
+
+        /* --- SEARCH BOX --- */
+        .search-box {
+            background: var(--bg-card);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 20px 24px 24px;
+            width: 400px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 10;
+            box-shadow: var(--sombra);
+            transition: border-color 0.3s;
+        }
+        .search-box:focus-within {
+            border-color: var(--primary);
+            box-shadow: var(--sombra), 0 0 30px rgba(0, 210, 255, 0.06);
+        }
+        .search-box label {
+            font-size: 0.7em;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: var(--texto-fraco);
+            font-weight: 600;
+        }
+        .campo-input {
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid var(--border);
+            color: var(--texto);
+            padding: 12px 14px;
+            border-radius: var(--radius-sm);
+            outline: none;
+            font-family: var(--fonte);
+            font-size: 0.9em;
+            transition: border-color 0.25s, box-shadow 0.25s;
+        }
+        .campo-input::placeholder { color: var(--texto-fraco); }
+        .campo-input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px var(--primary-dim);
+        }
+        .btn-add {
+            background: linear-gradient(135deg, var(--primary), #0099cc);
+            border: none;
+            padding: 12px;
+            border-radius: var(--radius-sm);
+            color: #000;
+            font-weight: 700;
+            font-size: 0.85em;
+            letter-spacing: 1px;
+            cursor: pointer;
+            transition: all 0.25s;
+            text-transform: uppercase;
+            margin-top: 4px;
+        }
+        .btn-add:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 20px var(--primary-glow);
+        }
+        .btn-add:active { transform: translateY(0); }
+
+        /* --- SERVER BLOCKS --- */
+        .bloco-ip {
+            background: var(--bg-card);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border-radius: var(--radius);
+            padding: 16px;
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--primary);
+            position: relative;
+            transition: all 0.25s;
+            box-shadow: var(--sombra);
+        }
+        .bloco-ip:hover {
+            background: var(--bg-card-hover);
+            border-color: var(--border-active);
+            border-left-color: var(--primary);
+        }
+        .bloco-ip.offline {
+            border-left-color: var(--danger);
+        }
+        .bloco-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 8px;
+        }
+        .bloco-info { flex: 1; min-width: 0; }
+        .nome-servidor {
+            font-size: 0.65em;
+            color: var(--texto-fraco);
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+        .ip-titulo {
+            font-weight: 600;
+            color: var(--texto-fort);
+            font-size: 0.95em;
+            display: block;
+            font-family: var(--fonte-mono);
+        }
+        .btn-apagar-bloco {
+            position: absolute;
+            right: 12px;
+            top: 12px;
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--texto-fraco);
+            border: 1px solid transparent;
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.8em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            opacity: 0;
+        }
+        .bloco-ip:hover .btn-apagar-bloco { opacity: 1; }
+        .btn-apagar-bloco:hover {
+            background: var(--danger-dim);
+            color: var(--danger);
+            border-color: var(--danger);
+        }
+
+        .status-row {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid var(--border);
+        }
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.8em;
+            color: var(--texto-fraco);
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #666;
+            flex-shrink: 0;
+        }
+        .status-dot.online {
+            background: var(--success);
+            box-shadow: 0 0 8px var(--success-glow);
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+        .status-dot.offline {
+            background: var(--danger);
+            box-shadow: 0 0 8px var(--danger-glow);
+            animation: pulse-dot 1.5s ease-in-out infinite;
+        }
+        .status-dot.timeout {
+            background: var(--warning);
+            box-shadow: 0 0 8px rgba(255, 174, 0, 0.3);
+        }
+        .status-valor {
+            font-weight: 600;
+            font-size: 0.95em;
+        }
+        .ping-valor {
+            font-family: var(--fonte-mono);
+            font-size: 0.85em;
+            color: var(--texto);
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(1.3); }
+        }
+
+        .historico-container {
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid var(--border);
+            max-height: 110px;
+            overflow-y: auto;
+        }
+        .historico-titulo {
+            font-size: 0.6em;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--texto-fraco);
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+        .log-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--danger-dim);
+            border: 1px solid rgba(255, 75, 43, 0.15);
+            margin-bottom: 4px;
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 0.72em;
+            animation: slide-in 0.3s ease-out;
+        }
+        .log-item span { color: rgba(255, 255, 255, 0.8); }
+        @keyframes slide-in {
+            from { opacity: 0; transform: translateY(-6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .btn-del-log {
+            background: rgba(255, 75, 43, 0.2);
+            color: var(--danger);
+            border: 1px solid rgba(255, 75, 43, 0.2);
+            border-radius: 4px;
+            cursor: pointer;
+            padding: 2px 8px;
+            font-size: 0.85em;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        .btn-del-log:hover {
+            background: var(--danger);
+            color: #000;
+        }
+
+        /* --- BOTTOM BARS (SYSTRAY + HW) --- */
+        .barra-base {
+            position: fixed;
+            bottom: 20px;
+            background: rgba(12, 12, 20, 0.75);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            z-index: 100;
+            box-shadow: var(--sombra), inset 0 1px 0 rgba(255,255,255,0.05);
+        }
+        .hw-monitor { left: 20px; }
+        .sys-tray { right: 20px; }
+
+        .barra-divider {
+            width: 1px;
+            height: 28px;
+            background: var(--border);
+        }
+
+        /* --- HARDWARE --- */
+        .hw-dados { display: flex; gap: 18px; align-items: center; }
+        .hw-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1px;
+            min-width: 50px;
+        }
+        .hw-label {
+            font-size: 0.55em;
+            color: var(--texto-fraco);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
+        }
+        .hw-value {
+            font-size: 1em;
+            font-weight: 700;
+            font-family: var(--fonte-mono);
+            transition: color 0.3s;
+        }
+        .cpu-cor { color: var(--success); }
+        .ram-cor { color: var(--primary); }
+        .hw-net-details {
+            font-size: 0.75em;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 1px;
+            font-family: var(--fonte-mono);
+        }
+        .net-up { color: var(--success); }
+        .net-down { color: var(--warning); }
+        .hw-grafico-container {
+            width: 120px;
+            height: 36px;
+            background: rgba(0,0,0,0.4);
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            overflow: hidden;
+        }
+        .hw-grafico-container canvas {
+            width: 100% !important;
+            height: 100% !important;
+            display: block;
+        }
+
+        /* --- SYSTEM TRAY --- */
+        .tray-icon {
+            font-size: 1.3em;
+            cursor: pointer;
+            transition: all 0.25s;
+            color: var(--texto);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+        }
+        .tray-icon:hover {
+            background: var(--bg-card-hover);
+            color: var(--primary);
+            transform: scale(1.05);
+        }
+        .tray-icon.power {
+            color: var(--texto-fraco);
+            font-size: 1.1em;
+        }
+        .tray-icon.power:hover {
+            color: var(--danger);
+            background: var(--danger-dim);
+        }
+        .sys-term { color: var(--primary); }
+
+        .sys-usb {
+            position: relative;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+        }
+        .usb-icon {
+            font-size: 1.2em;
+            transition: all 0.3s;
+        }
+        .usb-online {
+            color: var(--success);
+            filter: none;
+            opacity: 1;
+        }
+        .usb-offline {
+            color: var(--texto-fraco);
+            opacity: 0.5;
+        }
+        .usb-popup {
+            display: none;
+            position: absolute;
+            bottom: 44px;
+            right: -10px;
+            background: rgba(8, 8, 16, 0.95);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(0, 210, 255, 0.3);
+            border-radius: var(--radius);
+            padding: 12px;
+            min-width: 180px;
+            flex-direction: column;
+            gap: 6px;
+            box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5);
+            cursor: default;
+        }
+        .sys-usb:hover .usb-popup,
+        .usb-popup:hover { display: flex; }
+        .usb-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--bg-card);
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-size: 0.82em;
+        }
+        .btn-eject {
+            background: var(--danger-dim);
+            color: var(--danger);
+            border: 1px solid rgba(255, 75, 43, 0.2);
+            border-radius: 4px;
+            cursor: pointer;
+            padding: 3px 10px;
+            font-size: 0.75em;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        .btn-eject:hover {
+            background: var(--danger);
+            color: #000;
+        }
+
+        .sys-net-icon {
+            font-size: 1.2em;
+            transition: all 0.3s;
+        }
+        .net-online { color: var(--success); }
+        .net-offline { color: var(--danger); }
+
+        .sys-time {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            line-height: 1.2;
+        }
+        .sys-time-hour {
+            font-size: 1.1em;
+            font-weight: 700;
+            color: var(--texto-fort);
+            font-family: var(--fonte-mono);
+            letter-spacing: 0.5px;
+        }
+        .sys-time-date {
+            font-size: 0.6em;
+            color: var(--texto-fraco);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* --- TERMINAL MODAL --- */
+        .terminal-modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 720px;
+            height: 460px;
+            background: rgba(6, 6, 12, 0.97);
+            border: 1px solid rgba(0, 255, 136, 0.3);
+            border-radius: var(--radius-lg);
+            z-index: 1000;
+            flex-direction: column;
+            font-family: var(--fonte-mono);
+            box-shadow: 0 0 60px rgba(0, 255, 136, 0.08), var(--sombra);
+            overflow: hidden;
+            animation: modal-in 0.2s ease-out;
+        }
+        @keyframes modal-in {
+            from { opacity: 0; transform: translate(-50%, -48%) scale(0.97); }
+            to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+        }
+        .terminal-header {
+            background: rgba(0, 255, 136, 0.04);
+            padding: 10px 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(0, 255, 136, 0.15);
+            color: var(--success);
+            font-size: 0.78em;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+        .btn-fechar-term {
+            background: rgba(255, 75, 43, 0.1);
+            border: 1px solid transparent;
+            color: var(--danger);
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.9em;
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+        .btn-fechar-term:hover {
+            background: var(--danger-dim);
+            border-color: var(--danger);
+        }
+        .terminal-body {
+            flex-grow: 1;
+            padding: 16px 18px;
+            overflow-y: auto;
+            color: var(--success);
+            font-size: 0.85em;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            line-height: 1.5;
+            background:
+                repeating-linear-gradient(
+                    0deg,
+                    transparent,
+                    transparent 20px,
+                    rgba(0, 255, 136, 0.015) 20px,
+                    rgba(0, 255, 136, 0.015) 21px
+                );
+        }
+        .terminal-body::-webkit-scrollbar { width: 3px; }
+        .terminal-body::-webkit-scrollbar-thumb { background: rgba(0, 255, 136, 0.2); border-radius: 3px; }
+        .terminal-input-wrapper {
+            display: flex;
+            padding: 12px 18px;
+            background: rgba(0, 0, 0, 0.5);
+            border-top: 1px solid rgba(0, 255, 136, 0.1);
+        }
+        .term-prompt {
+            color: var(--success);
+            margin-right: 12px;
+            font-weight: 700;
+            user-select: none;
+        }
+        #terminal-input {
+            flex-grow: 1;
+            background: transparent;
+            border: none;
+            color: var(--success);
+            font-family: var(--fonte-mono);
+            font-size: 1em;
+            outline: none;
+            caret-color: var(--success);
+        }
+        .term-linha { line-height: 1.5; opacity: 0.9; }
+        .term-comando {
+            color: var(--primary);
+            font-weight: 600;
+        }
+        .term-erro { color: var(--danger); }
+        .term-saida { color: rgba(0, 255, 136, 0.75); }
+
+        /* --- RESPONSIVE --- */
+        @media (max-width: 1200px) {
+            .container { grid-template-columns: 280px 1fr 280px; gap: 8px; padding: 12px; }
+            #canvas-container { width: 400px; height: 400px; }
+            .search-box { width: 340px; }
+        }
+        @media (max-width: 900px) {
+            .container { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+            .coluna { padding-bottom: 140px; max-height: 200px; }
+            .centro { order: -1; }
+            #canvas-container { width: 280px; height: 280px; }
+            .search-box { width: 100%; max-width: 400px; }
+            .barra-base { padding: 8px 14px; gap: 10px; }
+            .hw-dados { gap: 12px; }
+            .hw-grafico-container { display: none; }
+            .terminal-modal { width: 94vw; height: 60vh; }
+        }
+    </style>
+</head>
+<body>
+    <div id="star-field"></div>
+
+    <div class="container">
+        <div class="coluna" id="col-esquerda"></div>
+        <div class="centro">
+            <div class="search-box">
+                <label>Adicionar Monitor</label>
+                <input type="text" class="campo-input" id="nomeInput" placeholder="Nome do local (ex: Servidor Principal)">
+                <input type="text" class="campo-input" id="ipInput" placeholder="IP ou URL (ex: 192.168.0.1 ou https://...)">
+                <button class="btn-add" onclick="adicionarNovo()">Monitorar</button>
+            </div>
+            <div id="canvas-container"></div>
+        </div>
+        <div class="coluna" id="col-direita"></div>
+    </div>
+
+    <div class="barra-base hw-monitor">
+        <div class="hw-dados">
+            <div class="hw-item">
+                <span class="hw-label">CPU</span>
+                <span class="hw-value cpu-cor" id="val-cpu">0%</span>
+            </div>
+            <div class="hw-item">
+                <span class="hw-label">RAM</span>
+                <span class="hw-value ram-cor" id="val-ram">0%</span>
+            </div>
+            <div class="hw-item">
+                <span class="hw-label">Rede</span>
+                <div class="hw-net-details">
+                    <span class="net-up">↑ <span id="val-up">0.0</span></span>
+                    <span class="net-down">↓ <span id="val-down">0.0</span></span>
+                </div>
+            </div>
+        </div>
+        <div class="barra-divider"></div>
+        <div class="hw-grafico-container"><canvas id="hw-chart"></canvas></div>
+    </div>
+
+    <div id="terminal-modal" class="terminal-modal">
+        <div class="terminal-header">
+            <span>⌨ Terminal do Sistema</span>
+            <button onclick="fecharTerminal()" class="btn-fechar-term">✕</button>
+        </div>
+        <div class="terminal-body" id="terminal-body">
+            <div class="term-linha">Space Monitor WebOS — Console Inicializado</div>
+            <div class="term-linha">Comandos disponíveis: dir, ipconfig, ping, netstat, systeminfo e outros</div>
+            <div class="term-linha">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</div>
+        </div>
+        <div class="terminal-input-wrapper">
+            <span class="term-prompt">❯</span>
+            <input type="text" id="terminal-input" autocomplete="off" spellcheck="false">
+        </div>
+    </div>
+
+    <div class="barra-base sys-tray">
+        <div class="tray-icon sys-term" title="Abrir Terminal" onclick="abrirTerminal()">⌘</div>
+        <div class="barra-divider"></div>
+        <div class="tray-icon power" title="Sair" onclick="location.href='/logout'">⏻</div>
+        <div class="barra-divider"></div>
+        <div class="sys-usb">
+            <span class="usb-icon usb-offline" id="usb-icon">💾</span>
+            <div class="usb-popup" id="usb-popup">
+                <div style="font-size:0.75em; color:var(--texto-fraco); text-align:center; padding:4px 0;">Nenhum dispositivo</div>
+            </div>
+        </div>
+        <div class="barra-divider"></div>
+        <span class="sys-net-icon net-online" id="net-status">🌐</span>
+        <div class="sys-time">
+            <span class="sys-time-hour" id="clock-time">00:00:00</span>
+            <span class="sys-time-date" id="clock-date">00/00/0000</span>
+        </div>
+    </div>
+
+    <script>
+        // ─── TERMINAL ───────────────────────────────────────────
+        function abrirTerminal() {
+            const modal = document.getElementById('terminal-modal');
+            modal.style.display = 'flex';
+            setTimeout(() => document.getElementById('terminal-input').focus(), 100);
+        }
+        function fecharTerminal() {
+            document.getElementById('terminal-modal').style.display = 'none';
+        }
+        function adicionarLinhaTerminal(texto, classe) {
+            const body = document.getElementById('terminal-body');
+            const div = document.createElement('div');
+            div.className = classe || 'term-linha';
+            div.textContent = texto;
+            body.appendChild(div);
+            body.scrollTop = body.scrollHeight;
+        }
+        document.getElementById('terminal-input').addEventListener('keypress', async function(e) {
+            if (e.key === 'Enter') {
+                const comando = this.value;
+                if (!comando.trim()) return;
+                this.value = '';
+                adicionarLinhaTerminal(`❯ ${comando}`, 'term-comando');
+                const loadingId = "load-" + Date.now();
+                const body = document.getElementById('terminal-body');
+                const ld = document.createElement('div');
+                ld.id = loadingId; ld.className = 'term-linha';
+                ld.textContent = '… processando';
+                body.appendChild(ld);
+                try {
+                    const res = await fetch('/executar_comando', {
+                        method: 'POST', headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({comando: comando})
+                    });
+                    const data = await res.json();
+                    document.getElementById(loadingId).remove();
+                    if (data.saida) adicionarLinhaTerminal(data.saida, 'term-saida');
+                } catch(err) {
+                    document.getElementById(loadingId).remove();
+                    adicionarLinhaTerminal('Erro de conexão com o servidor.', 'term-erro');
+                }
+            }
+        });
+
+        // ─── GRÁFICO E HARDWARE ────────────────────────────────
+        const maxPontos = 30;
+        let historicoCpu = new Array(maxPontos).fill(0);
+        let historicoRam = new Array(maxPontos).fill(0);
+        let historicoNet = new Array(maxPontos).fill(0);
+
+        const canvas = document.getElementById('hw-chart');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 120; canvas.height = 36;
+
+        function desenharGrafico() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const gradCpu = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradCpu.addColorStop(0, 'rgba(0, 255, 136, 0.2)');
+            gradCpu.addColorStop(1, 'rgba(0, 255, 136, 0)');
+            const gradRam = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradRam.addColorStop(0, 'rgba(0, 210, 255, 0.2)');
+            gradRam.addColorStop(1, 'rgba(0, 210, 255, 0)');
+
+            ctx.beginPath();
+            ctx.strokeStyle = '#00ff88'; ctx.lineWidth = 1.2;
+            for(let i = 0; i < maxPontos; i++) {
+                const x = (i / (maxPontos - 1)) * canvas.width;
+                const y = canvas.height - (historicoCpu[i] / 100) * canvas.height;
+                if(i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.strokeStyle = '#00d2ff'; ctx.lineWidth = 1.2;
+            for(let i = 0; i < maxPontos; i++) {
+                const x = (i / (maxPontos - 1)) * canvas.width;
+                const y = canvas.height - (historicoRam[i] / 100) * canvas.height;
+                if(i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            const picoMaximoRede = Math.max(...historicoNet, 100);
+            ctx.beginPath();
+            ctx.strokeStyle = '#ffae00'; ctx.lineWidth = 1.2;
+            for(let i = 0; i < maxPontos; i++) {
+                const x = (i / (maxPontos - 1)) * canvas.width;
+                const y = canvas.height - (historicoNet[i] / picoMaximoRede) * canvas.height;
+                if(i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        }
+
+        async function atualizarHardware() {
+            try {
+                const res = await fetch('/hardware_stats');
+                const data = await res.json();
+                document.getElementById('val-cpu').innerText = data.cpu + '%';
+                document.getElementById('val-ram').innerText = data.ram + '%';
+                document.getElementById('val-up').innerText = data.net_up;
+                document.getElementById('val-down').innerText = data.net_down;
+                historicoCpu.push(data.cpu); historicoCpu.shift();
+                historicoRam.push(data.ram); historicoRam.shift();
+                historicoNet.push(data.net_down); historicoNet.shift();
+                desenharGrafico();
+            } catch (e) { /* hardware offline */ }
+        }
+        setInterval(atualizarHardware, 1000);
+        atualizarHardware();
+
+        // ─── USB ────────────────────────────────────────────────
+        async function checarUSB() {
+            try {
+                const res = await fetch('/status_usb');
+                const data = await res.json();
+                const icon = document.getElementById('usb-icon');
+                const popup = document.getElementById('usb-popup');
+                if (data.drives && data.drives.length > 0) {
+                    icon.className = 'usb-icon usb-online';
+                    let html = '<div style="font-size:0.72em; color:var(--success); margin-bottom:6px; text-align:center; font-weight:600;">DISPOSITIVOS CONECTADOS</div>';
+                    data.drives.forEach(drive => {
+                        html += `<div class="usb-item"><b>Disco ${drive}</b><button class="btn-eject" onclick="ejetarUSB('${drive}')">Ejetar</button></div>`;
+                    });
+                    popup.innerHTML = html;
+                } else {
+                    icon.className = 'usb-icon usb-offline';
+                    popup.innerHTML = '<div style="font-size:0.75em; color:var(--texto-fraco); text-align:center; padding:4px 0;">Nenhum dispositivo</div>';
+                }
+            } catch (e) { /* usb offline */ }
+        }
+        async function ejetarUSB(drive) {
+            const res = await fetch('/ejetar_usb', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({drive: drive})
+            });
+            const data = await res.json();
+            if (data.status === 'ok') alert(`✅ Disco ${drive} — remoção segura.`);
+            else alert(`❌ Erro ao ejetar ${drive}: pode estar em uso.`);
+            setTimeout(checarUSB, 1000);
+        }
+
+        // ─── RELÓGIO E INTERNET ────────────────────────────────
+        function atualizarRelogio() {
+            const agora = new Date();
+            document.getElementById('clock-time').innerText = agora.toLocaleTimeString('pt-BR');
+            document.getElementById('clock-date').innerText = agora.toLocaleDateString('pt-BR');
+        }
+        setInterval(atualizarRelogio, 1000);
+        atualizarRelogio();
+
+        function atualizarStatusRede() {
+            const icone = document.getElementById('net-status');
+            if (navigator.onLine) {
+                icone.className = 'sys-net-icon net-online';
+                icone.innerText = '🌐';
+            } else {
+                icone.className = 'sys-net-icon net-offline';
+                icone.innerText = '🚫';
+            }
+        }
+        window.addEventListener('online', atualizarStatusRede);
+        window.addEventListener('offline', atualizarStatusRede);
+        atualizarStatusRede();
+
+        // ─── MONITOR DE REDE ────────────────────────────────────
+        let contadorLado = 0;
+
+        function criarBlocoNaTela(id, ip, nome) {
+            const destino = (contadorLado % 2 === 0) ? 'col-esquerda' : 'col-direita';
+            const container = document.getElementById(destino);
+            const div = document.createElement('div');
+            div.className = 'bloco-ip';
+            div.id = `bloco-${id}`;
+            div.innerHTML = `
+                <button class="btn-apagar-bloco" onclick="apagarServidor(${id})">✕</button>
+                <div class="bloco-header">
+                    <div class="bloco-info">
+                        <div class="nome-servidor">${nome || 'SEM NOME'}</div>
+                        <span class="ip-titulo">${ip}</span>
+                    </div>
+                </div>
+                <div class="status-row">
+                    <div class="status-item">
+                        <span class="status-dot" id="dot-${id}"></span>
+                        <span class="status-valor" id="status-${id}" style="color:#888;">…</span>
+                    </div>
+                    <div class="status-item">
+                        <span style="color:var(--texto-fraco);">Latência</span>
+                        <span class="ping-valor" id="ping-${id}">—</span>
+                    </div>
+                </div>
+                <div class="historico-container" id="logs-${id}">
+                    <div class="historico-titulo">Quedas registradas</div>
+                </div>`;
+            container.appendChild(div);
+            contadorLado++;
+            executarPing(id, ip);
+            setInterval(() => executarPing(id, ip), 20000);
+        }
+
+        async function executarPing(id, ip) {
+            const dot = document.getElementById(`dot-${id}`);
+            const statusEl = document.getElementById(`status-${id}`);
+            const pingEl = document.getElementById(`ping-${id}`);
+            const bloco = document.getElementById(`bloco-${id}`);
+            if (!statusEl || !dot) return;
+            try {
+                const res = await fetch('/ping', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ip: ip, id: id})
+                });
+                const d = await res.json();
+                statusEl.innerText = d.status;
+                statusEl.style.color = d.cor;
+                pingEl.innerText = d.latencia;
+                dot.className = 'status-dot';
+                if (d.status === 'Online') {
+                    dot.classList.add('online');
+                    if (bloco) bloco.classList.remove('offline');
+                } else if (d.status === 'Offline') {
+                    dot.classList.add('offline');
+                    if (bloco) bloco.classList.add('offline');
+                } else {
+                    dot.classList.add('timeout');
+                    if (bloco) bloco.classList.add('offline');
+                }
+                if (d.status !== "Online" && d.log_id) {
+                    adicionarLogNaTela(id, d.log_id, d.data_hora);
+                }
+            } catch (e) { /* ping error */ }
+        }
+
+        function adicionarLogNaTela(servidorId, logId, dataHora) {
+            const container = document.getElementById(`logs-${servidorId}`);
+            if (!container) return;
+            const logDiv = document.createElement('div');
+            logDiv.className = 'log-item';
+            logDiv.id = `log-row-${logId}`;
+            logDiv.innerHTML = `<span>${dataHora}</span><button class="btn-del-log" onclick="apagarLog(${logId})">✕</button>`;
+            container.appendChild(logDiv);
+            if (container.children.length > 20) {
+                container.removeChild(container.children[1]);
+            }
+        }
+
+        async function adicionarNovo() {
+            const ip = document.getElementById('ipInput').value.trim();
+            const nome = document.getElementById('nomeInput').value.trim();
+            if (!ip) {
+                document.getElementById('ipInput').focus();
+                return;
+            }
+            try {
+                const res = await fetch('/adicionar', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ip: ip, nome: nome || null})
+                });
+                if (!res.ok) return;
+                const dados = await res.json();
+                criarBlocoNaTela(dados.id, dados.ip, dados.nome);
+                document.getElementById('ipInput').value = '';
+                document.getElementById('nomeInput').value = '';
+            } catch (e) { /* add error */ }
+        }
+
+        async function apagarServidor(id) {
+            if (!confirm('Remover este monitor?')) return;
+            await fetch('/remover_servidor', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({id: id})
+            });
+            const el = document.getElementById(`bloco-${id}`);
+            if (el) el.remove();
+        }
+
+        async function apagarLog(logId) {
+            await fetch('/remover_log', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({id: logId})
+            });
+            const el = document.getElementById(`log-row-${logId}`);
+            if (el) el.remove();
+        }
+
+        window.onload = () => {
+            {% for s in servidores %} criarBlocoNaTela({{ s[0] }}, "{{ s[1] }}", "{{ s[2] }}"); {% endfor %}
+            {% for l in logs %} adicionarLogNaTela({{ l[1] }}, {{ l[0] }}, "{{ l[2] }}"); {% endfor %}
+            checarUSB();
+            setInterval(checarUSB, 5000);
+        };
+
+        // ─── TERRA 3D ───────────────────────────────────────────
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(520, 520);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        const earthGroup = new THREE.Group();
+        scene.add(earthGroup);
+
+        const texLoader = new THREE.TextureLoader();
+        texLoader.setCrossOrigin('anonymous');
+
+        const earthMat = new THREE.MeshPhongMaterial({
+            map: texLoader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg'),
+            specularMap: texLoader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_specular_2048.jpg'),
+            normalMap: texLoader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_normal_2048.jpg'),
+            color: 0x2266aa,
+            shininess: 25
+        });
+        const earth = new THREE.Mesh(new THREE.SphereGeometry(2.5, 64, 64), earthMat);
+        earthGroup.add(earth);
+
+        const cloudTex = texLoader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_clouds_1024.png');
+        const cloudMat = new THREE.MeshPhongMaterial({
+            map: cloudTex, transparent: true, opacity: 0.5,
+            blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false
+        });
+        const clouds = new THREE.Mesh(new THREE.SphereGeometry(2.53, 64, 64), cloudMat);
+        earthGroup.add(clouds);
+
+        const numNodes = 250;
+        const r = 2.8;
+        const nodeVectors = [];
+        for (let i = 0; i < numNodes; i++) {
+            const phi = Math.acos(-1 + (2 * i) / numNodes);
+            const theta = Math.sqrt(numNodes * Math.PI) * phi;
+            nodeVectors.push(new THREE.Vector3(
+                r * Math.cos(theta) * Math.sin(phi),
+                r * Math.sin(theta) * Math.sin(phi),
+                r * Math.cos(phi)
+            ));
+        }
+        const nodesGeo = new THREE.BufferGeometry().setFromPoints(nodeVectors);
+        const nodesObj = new THREE.Points(nodesGeo, new THREE.PointsMaterial({
+            color: 0x00d2ff, size: 0.04, transparent: true, opacity: 0.9
+        }));
+        earthGroup.add(nodesObj);
+
+        const linePositions = [];
+        for (let i = 0; i < numNodes; i++) {
+            for (let j = i + 1; j < numNodes; j++) {
+                if (nodeVectors[i].distanceTo(nodeVectors[j]) < 1.3) {
+                    linePositions.push(nodeVectors[i].x, nodeVectors[i].y, nodeVectors[i].z);
+                    linePositions.push(nodeVectors[j].x, nodeVectors[j].y, nodeVectors[j].z);
+                }
+            }
+        }
+        const linesGeo = new THREE.BufferGeometry();
+        linesGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+        const linesObj = new THREE.LineSegments(linesGeo, new THREE.LineBasicMaterial({
+            color: 0x00d2ff, transparent: true, opacity: 0.3
+        }));
+        earthGroup.add(linesObj);
+
+        const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+        sun.position.set(5, 3, 5);
+        scene.add(sun);
+        scene.add(new THREE.AmbientLight(0x444444));
+        camera.position.z = 8.2;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            earth.rotation.y += 0.0008;
+            clouds.rotation.y += 0.001;
+            earthGroup.rotation.y += 0.0004;
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // ─── ESTRELAS ───────────────────────────────────────────
+        const starField = document.getElementById('star-field');
+        for (let i = 0; i < 350; i++) {
+            const s = document.createElement('div');
+            const size = Math.random() > 0.9 ? 3 : 2;
+            s.style.cssText = [
+                'position:absolute',
+                `width:${size}px`,
+                `height:${size}px`,
+                'background:#fff',
+                'border-radius:50%',
+                `top:${Math.random()*100}%`,
+                `left:${Math.random()*100}%`,
+                `opacity:${Math.random() * 0.7 + 0.15}`
+            ].join(';');
+            starField.appendChild(s);
+        }
+    </script>
+</body>
+</html>

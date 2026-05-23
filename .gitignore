@@ -1,0 +1,17 @@
+# =============================================================================
+# MONITO — .gitignore
+# =============================================================================
+# Arquivos que NAO devem ser versionados no Git.
+#
+# monitor.db     ~> Banco SQLite local (dados de monitoramento)
+# memoria.db     ~> Banco de memoria do assistente (conversas anteriores)
+# __pycache__/   ~> Cache do Python (bytecode compilado)
+# *.pyc          ~> Arquivos compilados Python
+# .env           ~> Configuracoes sensiveis (senha, chave secreta)
+# =============================================================================
+
+monitor.db
+memoria.db
+__pycache__/
+*.pyc
+.env
