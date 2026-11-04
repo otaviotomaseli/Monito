@@ -30,7 +30,6 @@ Com uma interface escura profissional (estilo GitHub Dark), o Monito oferece:
 - **Worker em background** que executa verificações periódicas sem travar o servidor
 - **4 tipos de verificação**: ICMP Ping, HTTP/HTTPS, TCP Port e DNS
 - **Proteções de rede** para não sobrecarregar a infraestrutura da empresa
-- **Monitoramento de hardware** da máquina host (CPU, RAM, Disco, Rede)
 - **Autenticação por sessão** com senha hasheada (SHA-256)
 - **API REST** para integração com outros sistemas
 
